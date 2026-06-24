@@ -95,26 +95,44 @@ func (r *Reader) build(ctx context.Context, tokenID *big.Int, parcelID, txHash s
 	}, nil
 }
 
+const scanChunkSize = uint64(2000)
+
 // ScanMinted yields every parcel minted, via the CarbonProjectMinted event log.
+// Scans in chunks of scanChunkSize blocks to stay within RPC range limits.
 func (r *Reader) ScanMinted(ctx context.Context, fromBlock uint64) ([]*OnChainParcel, error) {
-	it, err := r.nft.FilterCarbonProjectMinted(
-		&bind.FilterOpts{Start: fromBlock, Context: ctx}, nil, nil)
+	latest, err := r.client.BlockNumber(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("filter CarbonProjectMinted: %w", err)
+		return nil, fmt.Errorf("get latest block: %w", err)
 	}
-	defer it.Close()
 
 	var out []*OnChainParcel
-	for it.Next() {
-		ev := it.Event
-		p, err := r.build(ctx, ev.ProjectId, ev.ParcelId,
-			ev.Raw.TxHash.Hex(), ev.Raw.BlockNumber)
+	for start := fromBlock; start <= latest; start += scanChunkSize {
+		end := start + scanChunkSize - 1
+		if end > latest {
+			end = latest
+		}
+		it, err := r.nft.FilterCarbonProjectMinted(
+			&bind.FilterOpts{Start: start, End: &end, Context: ctx}, nil, nil)
 		if err != nil {
+			return nil, fmt.Errorf("filter CarbonProjectMinted [%d-%d]: %w", start, end, err)
+		}
+		for it.Next() {
+			ev := it.Event
+			p, err := r.build(ctx, ev.ProjectId, ev.ParcelId,
+				ev.Raw.TxHash.Hex(), ev.Raw.BlockNumber)
+			if err != nil {
+				it.Close()
+				return nil, err
+			}
+			out = append(out, p)
+		}
+		if err := it.Error(); err != nil {
+			it.Close()
 			return nil, err
 		}
-		out = append(out, p)
+		it.Close()
 	}
-	return out, it.Error()
+	return out, nil
 }
 
 // ByParcelID reads the token(s) minted for a single parcel_id (no event scan,
