@@ -1,14 +1,18 @@
 {
   "parcel_on_chain": {
     "description": "Cache of CarbonProjectNFT data minted on the OGCR chain (chain id 2025). One record per parcel_id, populated by OGCR-chain-cache reading the chain. Does not mutate the source `parcel` entity.",
-    "required": ["parcel_id", "token_id"],
+    "required": [
+      "parcel_id",
+      "token_id"
+    ],
     "properties": {
       "parcel_id": {
-        "type": "string",
+        "type": "reference:parcel",
         "minLength": 1,
         "maxLength": 255,
         "example": "parcel_AB12CD34EF",
-        "description": "Links to the `parcel` dynamic entity. The on-chain NFT is keyed by this id."
+        "description": "Links to the `parcel` dynamic entity. The on-chain NFT is keyed by this id.",
+        "indexed": true
       },
       "token_id": {
         "type": "integer",
